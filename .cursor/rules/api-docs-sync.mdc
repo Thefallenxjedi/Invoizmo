@@ -1,0 +1,64 @@
+---
+description: Keep API docs in sync when routes, schemas, or Postman change
+globs: backend/src/modules/**,backend/src/routes/**,backend/postman/**
+alwaysApply: false
+---
+
+# API documentation sync
+
+When you add, change, or remove an API endpoint, **update documentation in the same task** before finishing.
+
+## Trigger
+
+Any change to:
+- `backend/src/modules/**` (routes, controllers, services, schemas)
+- `backend/src/routes/**`
+- `backend/postman/collection.json`
+
+## Required updates (same PR / commit)
+
+| Change type | Update these files |
+|-------------|-------------------|
+| New/changed endpoint | `docs/API.md` |
+| Auth or user errors | `docs/API-AUTH-USERS.md` |
+| Invoice status / void / send / pay | `docs/API-INVOICES.md` |
+| Architecture, env, or frontend notes | `docs/BACKEND.md` |
+| Postman request bodies or flow | `backend/postman/collection.json` |
+| New critical path | `.cursor/skills/invoizmo-api/scripts/smoke-test.sh` (if applicable) |
+
+## Per-endpoint checklist
+
+For every touched endpoint, document:
+
+1. **Method + path** (e.g. `POST /api/v1/invoices/:id/void`)
+2. **Auth** required or not
+3. **Request body / query** (match Zod schema in `*.schema.ts`)
+4. **Success response** — HTTP status + `data` shape
+5. **Error scenarios** — HTTP status, `error.code`, when it happens
+6. **Status transitions** (invoices) — allowed from/to states
+
+## Source of truth
+
+Read behavior from code, not memory:
+
+- Validation rules → `*.schema.ts`
+- Business rules & errors → `*.service.ts` (`AppError`, `ErrorCodes`)
+- Route mounting → `*.routes.ts`, `routes/index.ts`
+
+## Example
+
+Adding `POST /invoices/:id/duplicate`:
+
+```
+✅ invoice.routes.ts + controller + service
+✅ docs/API.md — endpoint summary
+✅ docs/API-INVOICES.md — scenarios + errors
+✅ postman/collection.json — new request + tests
+❌ Do not leave docs outdated
+```
+
+## Do not
+
+- Skip docs because the change "seems small"
+- Document ports as hardcoded `5000` — use `<PORT>` from `backend/.env`
+- Commit endpoint changes without updating at least `docs/API.md`

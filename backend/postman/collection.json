@@ -1,0 +1,587 @@
+{
+  "info": {
+    "name": "Invoizmo API — Full",
+    "description": "All Invoizmo endpoints grouped by category. Import with environment.json. Run Auth first, then use saved IDs for Clients → Products → Invoices.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5009" },
+    { "key": "accessToken", "value": "" },
+    { "key": "tokenExpiry", "value": "" },
+    { "key": "clientId", "value": "" },
+    { "key": "productId", "value": "" },
+    { "key": "invoiceId", "value": "" }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "function setVar(key, value) {",
+          "  pm.collectionVariables.set(key, value);",
+          "  if (pm.environment && pm.environment.name) pm.environment.set(key, value);",
+          "}",
+          "function getVar(key) { return pm.variables.get(key); }",
+          "const tokenExpiry = getVar('tokenExpiry');",
+          "if (tokenExpiry && Date.now() >= parseInt(tokenExpiry, 10)) {",
+          "  pm.sendRequest({ url: getVar('baseUrl') + '/api/v1/auth/refresh', method: 'POST' }, function (err, res) {",
+          "    if (!err && res.code === 200) {",
+          "      setVar('accessToken', res.json().data.accessToken);",
+          "      setVar('tokenExpiry', String(Date.now() + 14 * 60 * 1000));",
+          "    }",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 — Health (no auth)",
+      "description": "Check server and database. No login required.",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health",
+            "description": "Liveness check. Returns 200 if server is running."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success true', () => pm.expect(pm.response.json().success).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /ready",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/ready",
+            "description": "Readiness check. Returns 200 only if MongoDB is connected."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status ready', () => pm.expect(pm.response.json().data.status).to.eql('ready'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 — Auth",
+      "description": "Register, login, refresh, logout. Run Register or Login first to save accessToken.",
+      "item": [
+        {
+          "name": "POST /auth/register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"demo@invoizmo.test\",\n  \"password\": \"password123\",\n  \"name\": \"Demo User\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Create a new account.\n\nBody:\n- email (required)\n- password (required, min 8 chars)\n- name (optional)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test('success true', () => pm.expect(json.success).to.be.true);",
+                  "if (json.data?.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "  if (pm.environment && pm.environment.name) {",
+                  "    pm.environment.set('accessToken', json.data.accessToken);",
+                  "    pm.environment.set('tokenExpiry', String(Date.now() + 14 * 60 * 1000));",
+                  "  }",
+                  "  pm.collectionVariables.set('tokenExpiry', String(Date.now() + 14 * 60 * 1000));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"demo@invoizmo.test\",\n  \"password\": \"password123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Login with email and password.\n\nBody:\n- email (required)\n- password (required)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.data?.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "  if (pm.environment && pm.environment.name) {",
+                  "    pm.environment.set('accessToken', json.data.accessToken);",
+                  "    pm.environment.set('tokenExpiry', String(Date.now() + 14 * 60 * 1000));",
+                  "  }",
+                  "  pm.collectionVariables.set('tokenExpiry', String(Date.now() + 14 * 60 * 1000));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/refresh",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": "Get a new access token using the refresh cookie. No body needed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.data?.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "  if (pm.environment && pm.environment.name) {",
+                  "    pm.environment.set('accessToken', json.data.accessToken);",
+                  "    pm.environment.set('tokenExpiry', String(Date.now() + 14 * 60 * 1000));",
+                  "  }",
+                  "  pm.collectionVariables.set('tokenExpiry', String(Date.now() + 14 * 60 * 1000));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "description": "Logout and clear refresh token. Requires Bearer token."
+          }
+        },
+        {
+          "name": "GET /auth/google",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/google",
+            "description": "Start Google OAuth (only works if GOOGLE_CLIENT_ID is set in .env)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 — Users",
+      "description": "Current user profile. All routes need Authorization: Bearer {{accessToken}}",
+      "item": [
+        {
+          "name": "GET /users/me",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": "Get logged-in user profile. No body."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /users/me/export",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/users/me/export",
+            "description": "Export your account data (GDPR). No body."
+          }
+        },
+        {
+          "name": "DELETE /users/me",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirmText\": \"DELETE MY ACCOUNT\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": "Soft-delete your account.\n\nBody:\n- confirmText: must be exactly \"DELETE MY ACCOUNT\""
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 — Clients",
+      "description": "Customer CRUD. Create client first — saves clientId for invoices.",
+      "item": [
+        {
+          "name": "POST /clients",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme Corp\",\n  \"email\": \"billing@acme.test\",\n  \"company\": \"Acme Corp\",\n  \"address\": \"123 Main St, Mumbai\",\n  \"phone\": \"+91-9876543210\",\n  \"notes\": \"VIP client\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/clients",
+            "description": "Create a client.\n\nBody:\n- name (required)\n- email (required)\n- company, address, phone, notes (optional)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.data?._id) {",
+                  "  pm.collectionVariables.set('clientId', json.data._id);",
+                  "  if (pm.environment && pm.environment.name) pm.environment.set('clientId', json.data._id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /clients",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "clients"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" },
+                { "key": "search", "value": "acme", "description": "Optional text search", "disabled": true }
+              ]
+            },
+            "description": "List clients (paginated). Query: page, limit, search. No body."
+          }
+        },
+        {
+          "name": "GET /clients/:id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/clients/{{clientId}}",
+            "description": "Get one client by ID. Uses {{clientId}} from environment."
+          }
+        },
+        {
+          "name": "PATCH /clients/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme Corporation\",\n  \"phone\": \"+91-9999999999\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/clients/{{clientId}}",
+            "description": "Update client (partial). All fields optional."
+          }
+        },
+        {
+          "name": "DELETE /clients/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/clients/{{clientId}}",
+            "description": "Soft-delete a client. No body."
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 — Products",
+      "description": "Products/services catalog. Prices in cents (15000 = $150.00).",
+      "item": [
+        {
+          "name": "POST /products",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Consulting Hour\",\n  \"description\": \"Professional services per hour\",\n  \"sku\": \"SVC-001\",\n  \"unitPriceCents\": 15000,\n  \"currency\": \"usd\",\n  \"taxRateBps\": 800\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/products",
+            "description": "Create a product.\n\nBody:\n- name (required)\n- unitPriceCents (required, integer cents)\n- description, sku (optional)\n- currency (default usd)\n- taxRateBps (800 = 8% tax)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.data?._id) {",
+                  "  pm.collectionVariables.set('productId', json.data._id);",
+                  "  if (pm.environment && pm.environment.name) pm.environment.set('productId', json.data._id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /products",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "products"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" },
+                { "key": "search", "value": "consulting", "description": "Optional text search", "disabled": true }
+              ]
+            },
+            "description": "List products. Query: page, limit, search."
+          }
+        },
+        {
+          "name": "GET /products/:id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+            "description": "Get one product by ID."
+          }
+        },
+        {
+          "name": "PATCH /products/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unitPriceCents\": 17500,\n  \"description\": \"Updated rate\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+            "description": "Update product (partial)."
+          }
+        },
+        {
+          "name": "DELETE /products/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+            "description": "Soft-delete a product."
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 — Invoices",
+      "description": "Invoice lifecycle: draft → sent → paid/overdue. Need clientId (and optional productId) first.",
+      "item": [
+        {
+          "name": "POST /invoices",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{clientId}}\",\n  \"issueDate\": \"2026-07-01\",\n  \"dueDate\": \"2026-07-31\",\n  \"notes\": \"Net 30 payment terms\",\n  \"lineItems\": [\n    {\n      \"description\": \"Consulting services\",\n      \"quantity\": 2,\n      \"unitPriceCents\": 15000,\n      \"taxRateBps\": 800\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/invoices",
+            "description": "Create draft invoice.\n\nBody:\n- clientId (required)\n- dueDate (required)\n- lineItems (required, min 1)\n- issueDate, notes (optional)\n\nTotals computed on server."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.data?._id) {",
+                  "  pm.collectionVariables.set('invoiceId', json.data._id);",
+                  "  if (pm.environment && pm.environment.name) pm.environment.set('invoiceId', json.data._id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /invoices",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "invoices"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" },
+                { "key": "status", "value": "draft", "description": "draft|sent|paid|overdue|void", "disabled": true },
+                { "key": "search", "value": "INV", "description": "Optional invoice search", "disabled": true }
+              ]
+            },
+            "description": "List invoices. Filter by status: draft, sent, paid, overdue, void."
+          }
+        },
+        {
+          "name": "GET /invoices/:id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}",
+            "description": "Get single invoice with line items."
+          }
+        },
+        {
+          "name": "PATCH /invoices/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dueDate\": \"2026-08-15\",\n  \"notes\": \"Extended due date\",\n  \"lineItems\": [\n    {\n      \"description\": \"Consulting services\",\n      \"quantity\": 3,\n      \"unitPriceCents\": 15000,\n      \"taxRateBps\": 800\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}",
+            "description": "Update invoice — **draft status only**."
+          }
+        },
+        {
+          "name": "POST /invoices/:id/send",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/send",
+            "description": "Send invoice by email + PDF. Changes status draft → sent. No body. Needs SMTP in .env."
+          }
+        },
+        {
+          "name": "POST /invoices/:id/payment-link",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/payment-link",
+            "description": "Create Stripe checkout link. Invoice must be sent or overdue. Needs STRIPE_SECRET_KEY in .env."
+          }
+        },
+        {
+          "name": "POST /invoices/:id/void",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/void",
+            "description": "Void invoice (not if already paid). No body."
+          }
+        },
+        {
+          "name": "GET /invoices/:id/pdf",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/pdf",
+            "description": "Download invoice as PDF file."
+          }
+        },
+        {
+          "name": "DELETE /invoices/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}",
+            "description": "Soft-delete invoice."
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 — Payments",
+      "description": "Stripe webhook — normally called by Stripe, not manually.",
+      "item": [
+        {
+          "name": "POST /payments/webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "stripe-signature", "value": "whsec_test_signature" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"checkout.session.completed\",\n  \"data\": {\n    \"object\": {\n      \"id\": \"cs_test_123\",\n      \"metadata\": {\n        \"invoiceId\": \"{{invoiceId}}\"\n      }\n    }\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/v1/payments/webhook",
+            "description": "Stripe webhook endpoint. Use Stripe CLI for real tests:\nstripe listen --forward-to localhost:5009/api/v1/payments/webhook"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "invoizmo-local-env",
+  "name": "Invoizmo Local",
+  "values": [
+    { "key": "baseUrl", "value": "http://localhost:5009", "enabled": true },
+    { "key": "accessToken", "value": "", "enabled": true },
+    { "key": "tokenExpiry", "value": "", "enabled": true },
+    { "key": "clientId", "value": "", "enabled": true },
+    { "key": "productId", "value": "", "enabled": true },
+    { "key": "invoiceId", "value": "", "enabled": true }
+  ]
+}
